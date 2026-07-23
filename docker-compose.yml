@@ -1,0 +1,70 @@
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: safecomments-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: safecomments
+      MYSQL_DATABASE: safecomments
+      MYSQL_USER: safecomments
+      MYSQL_PASSWORD: safecomments
+    ports:
+      - "3307:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-u", "root", "-psafecomments"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: safecomments-backend
+    restart: unless-stopped
+    ports:
+      - "5000:5000"
+    environment:
+      - FLASK_APP=app.main:create_app
+      - FLASK_ENV=development
+      - SECRET_KEY=dev-secret-key-change-in-production
+      - DB_USER=safecomments
+      - DB_PASSWORD=safecomments
+      - DB_HOST=mysql
+      - DB_PORT=3306
+      - DB_NAME=safecomments
+      - TRANSFORMERS_CACHE=/app/.cache/huggingface
+    volumes:
+      - ./backend:/app
+      - huggingface_cache:/app/.cache/huggingface
+    depends_on:
+      mysql:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5000/health"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: safecomments-frontend
+    restart: unless-stopped
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    depends_on:
+      - backend
+    command: npm run dev -- --host 0.0.0.0
+
+volumes:
+  mysql_data:
+  huggingface_cache:
